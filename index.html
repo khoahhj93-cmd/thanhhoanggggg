@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Gold Mining App</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body{
+    margin:0;
+    font-family:Arial,Helvetica,sans-serif;
+    background:linear-gradient(180deg,#ffd700,#ffec8b);
+    overflow-y:auto;
+}
+.hidden{display:none}
+.container{max-width:420px;margin:auto;padding:14px}
+.card{
+    background:#fff;
+    border-radius:18px;
+    padding:16px;
+    margin-bottom:14px;
+    box-shadow:0 8px 25px #0003;
+}
+input,select,button{
+    width:100%;
+    padding:12px;
+    border-radius:14px;
+    border:1px solid #ddd;
+    margin-top:8px;
+}
+button{
+    background:#ff9800;
+    color:#fff;
+    font-weight:bold;
+    border:none;
+}
+h2,h3{text-align:center}
+.small{font-size:13px;color:#555}
+
+/* hoa rơi */
+.leaf{
+    position:fixed;
+    top:-30px;
+    pointer-events:none;
+    animation:fall linear forwards;
+}
+@keyframes fall{
+    to{transform:translateY(110vh) rotate(360deg);opacity:0}
+}
+
+/* ===== THÔNG BÁO SAU LOGIN ===== */
+.notice{
+    position:fixed;
+    top:20px;
+    left:50%;
+    transform:translateX(-50%);
+    background:#fff3cd;
+    color:#856404;
+    border-radius:14px;
+    padding:14px 40px 14px 14px;
+    box-shadow:0 6px 20px #0003;
+    z-index:9999;
+    max-width:90%;
+}
+.notice .close{
+    position:absolute;
+    right:10px;
+    top:8px;
+    cursor:pointer;
+    font-weight:bold;
+}
+
+/* ===== HIỆU ỨNG TRÚNG THƯỞNG ===== */
+#winEffect{
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    display:none;
+    z-index:9998;
+}
+.confetti{
+    position:absolute;
+    width:8px;height:14px;
+    animation:confettiFall 2.5s linear forwards;
+}
+@keyframes confettiFall{
+    to{transform:translateY(110vh) rotate(720deg);opacity:0}
+}
+</style>
+</head>
+
+<body>
+
+<div id="winEffect"></div>
+
+<!-- LOGIN -->
+<div id="loginPage" class="container">
+<div class="card">
+<h2>🔐 Đăng nhập</h2>
+<input id="user" placeholder="Tên đăng nhập">
+<input id="pass" type="password" placeholder="Mật khẩu">
+<button onclick="login()">Đăng nhập</button>
+<p class="small" style="text-align:center">
+Chưa có tài khoản sẽ được tạo tự động
+</p>
+</div>
+</div>
+
+<!-- GAME -->
+<div id="gamePage" class="container hidden">
+
+<div class="card">
+<h3>⛏️ Đào vàng</h3>
+<p>Vàng: <b id="gold">0.00000000</b></p>
+<p>≈ <b id="vnd">0</b> VND</p>
+<p class="small">🎁 Giải thưởng lên đến <b>500 vàng</b> (tỉ lệ 10%)</p>
+</div>
+
+<div class="card">
+<h4>🎡 Event may mắn</h4>
+<p class="small">Phí chơi: <b>50 vàng</b></p>
+<button onclick="playGame()">Quay thưởng</button>
+</div>
+
+<div class="card">
+<h4>🏦 Nạp tiền</h4>
+<p class="small">
+STK: <b>0838743116</b><br>
+Chủ TK: <b>HOANG TRAN TIEN THANH</b><br>
+Ngân hàng: <b>MBBank</b>
+</p>
+<button onclick="nap(10000)">10.000 VND</button>
+<button onclick="nap(20000)">20.000 VND</button>
+<button onclick="nap(40000)">40.000 VND</button>
+</div>
+
+<div class="card">
+<h4>💸 Rút tiền</h4>
+<input id="stk" placeholder="Số tài khoản">
+<input id="name" placeholder="Tên người thụ hưởng">
+<select>
+<option>MBBank</option><option>Vietcombank</option><option>VietinBank</option>
+<option>Agribank</option><option>BIDV</option><option>ACB</option>
+<option>Techcombank</option><option>Sacombank</option><option>VPBank</option>
+<option>TPBank</option><option>SHB</option><option>HDBank</option>
+</select>
+
+<button onclick="rutAmount(15000)">Rút 15K</button>
+<button onclick="rutAmount(20000)">Rút 20K</button>
+<button onclick="rutAmount(40000)">Rút 40K</button>
+<button onclick="rutAmount(50000)">Rút 50K</button>
+</div>
+
+<div class="card">
+<h4>📜 Lịch sử nạp / rút</h4>
+<div id="history" class="small"></div>
+</div>
+
+<button onclick="logout()">🚪 Đăng xuất</button>
+</div>
+
+<script>
+/* ===== BIẾN ===== */
+let currentUser=null;
+let gold=0;
+let lastGold=0;
+let history=[];
+const rate=0.00009;
+const step=0.00000002;
+const MAX_REWARD=500;
+
+/* ===== THÔNG BÁO LOGIN ===== */
+function showLoginNotice(){
+    let sec=5;
+    const n=document.createElement("div");
+    n.className="notice";
+    n.innerHTML=`⚠️ 1 thiết bị chỉ được 1 tài khoản,
+    phát hiện nhiều tài khoản sẽ bị khoá ❗❗❗
+    <b> (${sec}s)</b><span class="close">✖️</span>`;
+    document.body.appendChild(n);
+    const timer=setInterval(()=>{
+        sec--;
+        n.querySelector("b").innerText=` (${sec}s)`;
+        if(sec<=0){clearInterval(timer);n.remove();}
+    },1000);
+    n.querySelector(".close").onclick=()=>{clearInterval(timer);n.remove();}
+}
+
+/* ===== ANTI CHEAT (TĂNG BẤT THƯỜNG) ===== */
+function lockAccount(reason){
+    alert("🚫 Tài khoản bị khoá do gian lận!\n"+reason);
+    localStorage.removeItem("users");
+    location.reload();
+}
+setInterval(()=>{
+    if(!currentUser) return;
+    const delta=gold-lastGold;
+    const maxAllowed=step+MAX_REWARD+0.00000001;
+    if(delta>maxAllowed) lockAccount("Phát hiện chỉnh sửa vàng");
+    lastGold=gold;
+},1200);
+
+/* ===== LOGIN ===== */
+function login(){
+    const u=user.value.trim();
+    const p=pass.value.trim();
+    if(!u||!p){alert("Nhập đủ thông tin");return;}
+    let users=JSON.parse(localStorage.getItem("users")||"{}");
+    if(users[u]){
+        if(users[u].pass!==p){alert("Sai mật khẩu");return;}
+    }else{
+        users[u]={pass:p,gold:0,history:[]};
+    }
+    currentUser=u;
+    gold=users[u].gold||0;
+    history=users[u].history||[];
+    lastGold=gold;
+    loginPage.classList.add("hidden");
+    gamePage.classList.remove("hidden");
+    render();
+    showLoginNotice();
+}
+
+/* ===== SAVE / LOGOUT ===== */
+function save(){
+    let users=JSON.parse(localStorage.getItem("users"));
+    users[currentUser].gold=gold;
+    users[currentUser].history=history;
+    localStorage.setItem("users",JSON.stringify(users));
+}
+function logout(){ save(); location.reload(); }
+
+/* ===== ĐÀO VÀNG ===== */
+setInterval(()=>{
+    if(!currentUser) return;
+    gold+=step;
+    if(Math.random()<0.1){
+        let reward=Math.floor(Math.random()*MAX_REWARD)+1;
+        gold+=reward;
+        history.push(`🎁 Trúng ${reward} vàng | ${new Date().toLocaleString()}`);
+        winEffect();
+    }
+    render(); save();
+},2000);
+
+/* ===== HIỂN THỊ ===== */
+function render(){
+    gold=Math.round(gold*1e8)/1e8;
+    goldEl.innerText=gold.toFixed(8);
+    vnd.innerText=Math.floor(gold/rate*1000).toLocaleString();
+    historyDiv.innerHTML=history.slice(-30).reverse().join("<br>");
+}
+const goldEl=document.getElementById("gold");
+const vnd=document.getElementById("vnd");
+const historyDiv=document.getElementById("history");
+
+/* ===== NẠP ===== */
+function nap(m){
+    history.push(`➕ Nạp ${m.toLocaleString()} VND | chờ duyệt | ${new Date().toLocaleString()}`);
+    alert("Vui lòng thanh toán để thực hiện giao dịch này ❗❗");
+    render(); save();
+}
+
+/* ===== RÚT THEO SỐ TIỀN ===== */
+function rutAmount(vndAmount){
+    const needGold = (vndAmount/1000)*rate;
+    if(gold < needGold){
+        alert("Số dư bạn không đủ để thực hiện");
+        return;
+    }
+    gold -= needGold;
+    history.push(`➖ Rút ${vndAmount.toLocaleString()} VND | đang chờ duyệt | ${new Date().toLocaleString()}`);
+    render(); save();
+}
+
+/* ===== EVENT ===== */
+function playGame(){
+    if(gold<50){alert("Không đủ 50 vàng");return;}
+    gold-=50;
+    let r=Math.random(),msg="";
+    if(r<0.3){gold+=80;msg="🎉 Trúng 80 vàng"; winEffect();}
+    else if(r<0.6){msg="💩 Trúng cục cứt 🤣";}
+    else{msg="🌚 May mắn lần sau";}
+    history.push(`🎡 Event: ${msg} | ${new Date().toLocaleString()}`);
+    alert(msg);
+    render(); save();
+}
+
+/* ===== HIỆU ỨNG TRÚNG THƯỞNG ===== */
+function winEffect(){
+    const box=document.getElementById("winEffect");
+    box.style.display="block";
+    for(let i=0;i<40;i++){
+        let c=document.createElement("div");
+        c.className="confetti";
+        c.style.left=Math.random()*100+"vw";
+        c.style.top="-20px";
+        c.style.background=`hsl(${Math.random()*360},80%,60%)`;
+        c.style.animationDuration=2+Math.random()*1.5+"s";
+        box.appendChild(c);
+        setTimeout(()=>c.remove(),3000);
+    }
+    setTimeout(()=>box.style.display="none",3000);
+}
+
+/* ===== HOA RƠI ===== */
+setInterval(()=>{
+    for(let i=0;i<2;i++){
+        let l=document.createElement("div");
+        l.className="leaf";
+        l.innerText=["🍃","🌼","🍂"][Math.floor(Math.random()*3)];
+        l.style.left=Math.random()*100+"vw";
+        l.style.fontSize=14+Math.random()*20+"px";
+        l.style.animationDuration=4+Math.random()*4+"s";
+        document.body.appendChild(l);
+        setTimeout(()=>l.remove(),8000);
+    }
+},400);
+</script>
+
+</body>
+</html>
